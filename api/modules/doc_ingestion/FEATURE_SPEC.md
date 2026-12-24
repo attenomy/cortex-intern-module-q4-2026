@@ -127,7 +127,7 @@ caller decide. The diagnostic report measures both rates.
 | `MAX_CHUNKS` | 10,000 | Bounds the response and memory. |
 | `BLOCK_CHARS` | 65,536 | Work between two yields to the event loop. |
 | `MAX_CONCURRENT` | 4 | Requests processed at once. |
-| `MAX_QUEUE` | 32 | Requests allowed to wait. More are refused with 429. |
+| `MAX_QUEUE` | 64 | Requests allowed to wait. More are refused with 429. With `MAX_CONCURRENT` this admits the 50 concurrent requests of the load profile. |
 | `INGEST_TIMEOUT_SECONDS` | 10 | Deadline for one request. |
 | `BINARY_RATIO_LIMIT` | 0.30 | Share of control or U+FFFD characters above which text is treated as binary. |
 
