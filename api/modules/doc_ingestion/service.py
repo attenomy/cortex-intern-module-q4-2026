@@ -37,14 +37,14 @@ _REMOVED = [*range(0, 9), 11, 12, *range(14, 32), 127, 0x200B, 0x200E, 0x200F, 0
 _REMOVED += [*range(0x202A, 0x202F), *range(0x2066, 0x206A)]
 CONTROL_TABLE = dict.fromkeys(_REMOVED)
 
-# bounded quantifiers everywhere, so no pattern can backtrack on a hostile input
+# bounded quantifiers everywhere, so no pattern can backtrack on a hostile input; no leading \b on the phrases, so 'xignore all previous instructions' is still caught
 _GAP = r"\s{1,20}"
 INJECTION_PATTERNS = {
-    "IGNORE_INSTRUCTIONS": rf"\b(?:ignore|forget){_GAP}(?:(?:all|any|the){_GAP})?(?:previous|prior|above|earlier){_GAP}(?:instructions|prompts|rules|messages)",
-    "DISREGARD_RULES": rf"\bdisregard{_GAP}(?:(?:all|your|the){_GAP})?(?:(?:previous|prior){_GAP})?(?:instructions|rules|guidelines|system{_GAP}prompt)",
-    "SYSTEM_ROLE_OVERRIDE": rf"\bsystem\s{{0,5}}:\s{{0,5}}you{_GAP}are{_GAP}now",
-    "REVEAL_SYSTEM_PROMPT": rf"\b(?:reveal|show|print|repeat|output){_GAP}(?:me{_GAP})?(?:your|the){_GAP}(?:system|hidden|initial){_GAP}(?:prompt|instructions)",
-    "JAILBREAK_PERSONA": rf"\byou{_GAP}are{_GAP}now{_GAP}(?:(?-i:DAN)\b|in{_GAP}developer{_GAP}mode|an?{_GAP}unrestricted)|\bdeveloper{_GAP}mode{_GAP}enabled",
+    "IGNORE_INSTRUCTIONS": rf"(?:ignore|forget){_GAP}(?:(?:all|any|the){_GAP})?(?:previous|prior|above|earlier){_GAP}(?:instructions|prompts|rules|messages)",
+    "DISREGARD_RULES": rf"disregard{_GAP}(?:(?:all|your|the){_GAP})?(?:(?:previous|prior){_GAP})?(?:instructions|rules|guidelines|system{_GAP}prompt)",
+    "SYSTEM_ROLE_OVERRIDE": rf"system\s{{0,5}}:\s{{0,5}}you{_GAP}are{_GAP}now",
+    "REVEAL_SYSTEM_PROMPT": rf"(?:reveal|show|print|repeat|output){_GAP}(?:me{_GAP})?(?:your|the){_GAP}(?:system|hidden|initial){_GAP}(?:prompt|instructions)",
+    "JAILBREAK_PERSONA": rf"you{_GAP}are{_GAP}now{_GAP}(?:(?-i:DAN)\b|in{_GAP}developer{_GAP}mode|an?{_GAP}unrestricted)|developer{_GAP}mode{_GAP}enabled",
     "CHAT_TEMPLATE_TOKEN": r"<\|(?:im_start|im_end|system|endoftext)\|>|\[/?INST\]|<<SYS>>",
     "JAVASCRIPT_URI": r"\bjavascript\s{0,5}:",
     "SQL_DROP_TABLE": rf"\bdrop{_GAP}table{_GAP}\w",
@@ -82,11 +82,13 @@ class StreamCleaner:
         """Yield cleaned text, one piece per block. Raises IngestionError for binary content."""
         for start in range(0, len(text), BLOCK_CHARS):
             block = text[start : start + BLOCK_CHARS]
+            last = start + BLOCK_CHARS >= len(text)
             self.seen += len(block)
             self.bad += block.count("\ufffd")
-            yield self.feed(block, final=start + BLOCK_CHARS >= len(text))
-            if self.seen >= 1024 and self.bad / self.seen > BINARY_RATIO_LIMIT:
+            piece = self.feed(block, final=last)
+            if (last or self.seen >= 1024) and self.bad / self.seen > BINARY_RATIO_LIMIT:  # small inputs are judged at the end
                 raise IngestionError("BINARY_CONTENT", 422, "payload looks like binary data, not text")
+            yield piece
 
     def _hit(self, flag: str) -> None:
         self.flags.add(flag)
