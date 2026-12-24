@@ -288,7 +288,7 @@ class AsyncDocumentIngestionService:
         self.in_flight += 1
         try:
             return await asyncio.wait_for(self._admit(request), self.timeout_seconds)
-        except TimeoutError:
+        except asyncio.TimeoutError:  # a separate class from the builtin on Python 3.10
             raise IngestionError("INGESTION_TIMEOUT", 504, f"ingestion did not finish within {self.timeout_seconds} s") from None
         finally:
             self.in_flight -= 1
