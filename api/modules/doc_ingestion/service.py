@@ -72,7 +72,7 @@ class StreamCleaner:
 
     def __init__(self):
         self.flags: set[str] = set()
-        self.changes = 0  # how many times the text was altered, to know when a second pass is needed
+        self.markup_changes = 0  # tags or elements removed: joining the text around them can build a new phrase or tag
         self.carry = ""
         self.skip_until = None  # closing pattern of a script/style/comment that is longer than a block
         self.seen = 0
@@ -90,20 +90,20 @@ class StreamCleaner:
                 raise IngestionError("BINARY_CONTENT", 422, "payload looks like binary data, not text")
             yield piece
 
-    def _hit(self, flag: str) -> None:
+    def _hit(self, flag: str, markup: bool = False) -> None:
         self.flags.add(flag)
-        self.changes += 1
+        self.markup_changes += markup
 
     def feed(self, block: str, final: bool) -> str:
-        before = self.changes
+        before = self.markup_changes
         out = self._pass(self.carry + block, final)
-        if out and self.changes != before:  # the text was altered: clean it again until it is stable
+        if out and self.markup_changes != before:  # markup was removed: clean the result again until it is stable
             for _ in range(2):
                 again = StreamCleaner()
                 nxt = again._pass(out, True)
                 self.flags |= again.flags
                 out = nxt
-                if again.changes == 0:
+                if again.markup_changes == 0:
                     break
         return out
 
@@ -150,7 +150,7 @@ class StreamCleaner:
                     break  # unclosed, handled below
                 parts.append(text[pos : start.start()])
                 pos = end.end()
-                self._hit(flag)
+                self._hit(flag, markup=True)
             if parts:
                 text = "".join(parts) + text[pos:]
         open_at, open_closer = None, None
@@ -158,7 +158,7 @@ class StreamCleaner:
             hit = opener.search(text)
             if hit is not None and (open_at is None or hit.start() < open_at):
                 open_at, open_closer = hit.start(), closer
-                self._hit(flag)
+                self._hit(flag, markup=True)
         return text, open_at, open_closer
 
     def _scan(self, window: str, cut: int) -> str:
@@ -172,7 +172,7 @@ class StreamCleaner:
                 cut = pos = m.start()
                 break
             if m.lastgroup == "tag":
-                self._hit("HTML_TAGS_STRIPPED")
+                self._hit("HTML_TAGS_STRIPPED", markup=True)
                 if JS_URI_RE.search(m.group()):
                     self._hit("PROMPT_INJECTION:JAVASCRIPT_URI")
                 out.append(" ")
