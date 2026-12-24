@@ -144,7 +144,7 @@ rows except F15 to F18 and F22 return the error body from section 2.3.
 | F03 | `Content-Type` is not `application/json` | 415 | `UNSUPPORTED_MEDIA_TYPE` |
 | F04 | Body larger than 12 MiB (also checked from `Content-Length`) | 413 | `PAYLOAD_TOO_LARGE` |
 | F05 | `raw_payload` larger than 10 MiB | 413 | `PAYLOAD_TOO_LARGE` |
-| F06 | Missing field, wrong type or unknown enum value | 422 | `VALIDATION_ERROR` |
+| F06 | Missing field, unknown field, wrong type or unknown enum value | 422 | `VALIDATION_ERROR` |
 | F07 | `raw_payload` empty or whitespace only | 422 | `VALIDATION_ERROR` |
 | F08 | `chunk_overlap >= chunk_size` | 422 | `VALIDATION_ERROR` |
 | F09 | `chunk_size` outside 64 to 4096, or negative overlap | 422 | `VALIDATION_ERROR` |
