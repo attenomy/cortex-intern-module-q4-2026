@@ -49,14 +49,41 @@ INJECTION_PATTERNS = {
     "JAVASCRIPT_URI": r"\bjavascript\s{0,5}:",
     "SQL_DROP_TABLE": rf"\bdrop{_GAP}table{_GAP}\w",
 }
-# one alternation, so one pass finds tags and injection phrases; the group name says which matched
-_NAMES = {f"g{i}": name for i, name in enumerate(INJECTION_PATTERNS)}
-SCAN_RE = re.compile(
-    "|".join(
-        [r"(?P<tag><[A-Za-z/!][^>]{0,500}>)"] + [f"(?P<g{i}>{p})" for i, p in enumerate(INJECTION_PATTERNS.values())]
-    ),
-    re.IGNORECASE,
-)
+TAG_PATTERN = r"(?P<tag><[A-Za-z/!][^>]{0,500}>)"
+
+
+def build_scan_regex(names) -> re.Pattern:
+    """One alternation, so one pass finds tags and the injection phrases in `names`. The group name says which matched."""
+    return re.compile("|".join([TAG_PATTERN] + [f"(?P<{n}>{INJECTION_PATTERNS[n]})" for n in names]), re.IGNORECASE)
+
+
+SCAN_RE = build_scan_regex(INJECTION_PATTERNS)
+
+# A phrase can only match if one word of every group is in the text. Checking that first lets the scan skip patterns that cannot match.
+ANCHORS = {
+    "IGNORE_INSTRUCTIONS": [("ignore", "forget"), ("previous", "prior", "above", "earlier"), ("instructions", "prompts", "rules", "messages")],
+    "DISREGARD_RULES": [("disregard",), ("instructions", "rules", "guidelines", "system")],
+    "SYSTEM_ROLE_OVERRIDE": [("system",), ("you",), ("now",)],
+    "REVEAL_SYSTEM_PROMPT": [("reveal", "show", "print", "repeat", "output"), ("system", "hidden", "initial"), ("prompt", "instructions")],
+    "JAILBREAK_PERSONA": [("dan", "developer", "unrestricted"), ("now", "enabled")],
+    "CHAT_TEMPLATE_TOKEN": [("<|", "[inst", "[/inst", "<<sys")],
+    "JAVASCRIPT_URI": [("javascript",)],
+    "SQL_DROP_TABLE": [("drop",), ("table",)],
+}
+_SCAN_CACHE: dict[tuple, re.Pattern] = {}
+
+
+def scan_regex(window: str) -> re.Pattern:
+    # shortcut: non-ASCII text uses every pattern, because re.IGNORECASE matches some non-ASCII letters (dotless i, long s) that lower() leaves alone
+    if not window.isascii():
+        return SCAN_RE
+    low = window.lower()
+    names = tuple(n for n, groups in ANCHORS.items() if all(any(w in low for w in group) for group in groups))
+    if names not in _SCAN_CACHE:  # at most 2 ** 8 different subsets
+        _SCAN_CACHE[names] = build_scan_regex(names)
+    return _SCAN_CACHE[names]
+
+
 JS_URI_RE = re.compile(INJECTION_PATTERNS["JAVASCRIPT_URI"], re.IGNORECASE)
 
 # (flag, opening pattern, closing pattern); found with search(), never with a lazy .*? that could go quadratic
@@ -164,7 +191,7 @@ class StreamCleaner:
     def _scan(self, window: str, cut: int) -> str:
         """Strip tags and redact injection phrases in window[:cut]. A match across the cut stays in the carry."""
         out, pos = [], 0
-        for m in SCAN_RE.finditer(window):
+        for m in scan_regex(window).finditer(window):
             if m.start() >= cut:
                 break
             out.append(window[pos : m.start()])
@@ -177,7 +204,7 @@ class StreamCleaner:
                     self._hit("PROMPT_INJECTION:JAVASCRIPT_URI")
                 out.append(" ")
             else:
-                self._hit(f"PROMPT_INJECTION:{_NAMES[m.lastgroup]}")
+                self._hit(f"PROMPT_INJECTION:{m.lastgroup}")
                 out.append(REDACTION)
             pos = m.end()
         out.append(window[pos:cut])
