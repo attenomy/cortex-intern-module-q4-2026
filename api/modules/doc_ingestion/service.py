@@ -282,17 +282,12 @@ class AsyncDocumentIngestionService:
 
     async def ingest_document(self, request: DocumentIngestRequest) -> DocumentIngestResponse:
         if self.in_flight >= self.max_concurrent + self.max_queue:
-            self.counters["rejected_busy_total"] += 1
             raise IngestionError("SERVICE_BUSY", 429, "too many ingestion requests in flight, retry shortly")
         self.in_flight += 1
         try:
             return await asyncio.wait_for(self._admit(request), self.timeout_seconds)
         except TimeoutError:
-            self.counters["rejected_timeout_total"] += 1
             raise IngestionError("INGESTION_TIMEOUT", 504, f"ingestion did not finish within {self.timeout_seconds} s") from None
-        except IngestionError as exc:
-            self.counters[f"rejected_{exc.code.lower()}_total"] += 1
-            raise
         finally:
             self.in_flight -= 1
 
