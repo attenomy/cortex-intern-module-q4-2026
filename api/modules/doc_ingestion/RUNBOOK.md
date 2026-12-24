@@ -53,7 +53,7 @@ All text must be valid UTF-8. Limits: 10 MiB of payload, 12 MiB of body, `chunk_
 - `MAX_CONCURRENT` (4) requests are processed at once and `MAX_QUEUE` (64) more may wait. The next one gets 429 with `Retry-After: 1`. Both are constructor arguments of `AsyncDocumentIngestionService`.
 - A request has a 10 second deadline and then returns 504.
 - To use more cores, run more processes, not more threads. Rule of thumb: one process per core, minus one core for the reverse proxy. In `reports/tuning_experiments.md` section 3, three single-core processes behind an even connection spread gave about 2 to 3 times the request rate of one process. Counters and the semaphore are per process.
-- CPU cost is about 3 to 4 ms for an 8,000-character document, about 0.4 ms per 1,000 characters. A single process therefore tops out near 250 to 300 such requests per second. Capacity in requests per second is processes times roughly 250.
+- CPU cost is about 3 to 4 ms for an 8,000-character document, about 0.4 ms per 1,000 characters. A single process therefore tops out near 230 to 290 such requests per second in the load test. Capacity in requests per second is roughly the number of processes times 250.
 - Memory: the service itself needs very little (under 1 MB on top of the request in the measurements). The router holds the request body (up to 12 MiB), the decoded JSON text and the payload text at the same time, so budget about 35 MiB for each simultaneous maximum-size upload.
 
 Known gap: the body is read and parsed before the service decides whether to admit the request, so `MAX_QUEUE` does not limit how many large uploads are being read at once. Limit that at the reverse proxy (for example `client_max_body_size 12m` and a per-client connection limit).
